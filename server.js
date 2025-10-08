@@ -5,9 +5,11 @@ require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-
 const TOKEN_FILE = './token.json';
 
+app.use(express.json());
+
+// 🔧 Carica token da file
 function loadToken() {
   if (fs.existsSync(TOKEN_FILE)) {
     return JSON.parse(fs.readFileSync(TOKEN_FILE));
@@ -15,6 +17,7 @@ function loadToken() {
   return null;
 }
 
+// 💾 Salva token su file
 function saveToken(data) {
   const expiresAt = Math.floor(Date.now() / 1000) + data.expires_in;
   fs.writeFileSync(TOKEN_FILE, JSON.stringify({
@@ -24,6 +27,7 @@ function saveToken(data) {
   }, null, 2));
 }
 
+// 🔄 Refresh token
 async function refreshToken(refresh_token) {
   const res = await axios.post('https://api.fitnesssyncer.com/api/oauth/access_token', null, {
     params: {
@@ -38,9 +42,10 @@ async function refreshToken(refresh_token) {
   return res.data.access_token;
 }
 
+// ✅ Endpoint per sincronizzare attività Garmin
 app.get('/api/garmin/sync', async (req, res) => {
   let token = loadToken();
-  if (!token) return res.status(401).send('Token mancante');
+  if (!token) return res.status(401).send('❌ Token mancante');
 
   const now = Math.floor(Date.now() / 1000);
   if (token.expires_at <= now) {
@@ -48,7 +53,7 @@ app.get('/api/garmin/sync', async (req, res) => {
       const newAccessToken = await refreshToken(token.refresh_token);
       token.access_token = newAccessToken;
     } catch (err) {
-      return res.status(500).send('Errore nel refresh token');
+      return res.status(500).send('❌ Errore nel refresh token');
     }
   }
 
@@ -60,11 +65,33 @@ app.get('/api/garmin/sync', async (req, res) => {
     });
     res.json(response.data);
   } catch (err) {
-    res.status(500).send('Errore nella chiamata API');
+    res.status(500).send('❌ Errore nella chiamata API');
   }
 });
 
+// 🛠️ Endpoint per caricare token manualmente
+app.post('/api/token', (req, res) => {
+  const { access_token, refresh_token, expires_at } = req.body;
+  if (!access_token || !refresh_token || !expires_at) {
+    return res.status(400).send('❌ Dati mancanti');
+  }
+
+  const tokenData = {
+    access_token,
+    refresh_token,
+    expires_at
+  };
+
+  fs.writeFileSync(TOKEN_FILE, JSON.stringify(tokenData, null, 2));
+  res.send('✅ Token salvato correttamente');
+});
+
+// 🌐 Endpoint root per test
+app.get('/', (req, res) => {
+  res.send('✅ FitnessSyncer Server è attivo!');
+});
+
 app.listen(PORT, () => {
-  console.log(`✅ Server avviato su http://localhost:${PORT}`);
+  console.log(`🚀 Server avviato su http://localhost:${PORT}`);
 });
 
