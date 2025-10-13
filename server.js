@@ -42,6 +42,29 @@ async function refreshToken(refresh_token) {
   return res.data.access_token;
 }
 
+// 🔁 Callback OAuth2
+app.get('/oauth/callback', async (req, res) => {
+  const code = req.query.code;
+  if (!code) return res.status(400).send('❌ Code mancante');
+
+  try {
+    const response = await axios.post('https://api.fitnesssyncer.com/api/oauth/access_token', null, {
+      params: {
+        grant_type: 'authorization_code',
+        code,
+        client_id: process.env.CLIENT_ID,
+        client_secret: process.env.CLIENT_SECRET,
+        redirect_uri: process.env.REDIRECT_URI
+      }
+    });
+
+    saveToken(response.data);
+    res.send('✅ Token ricevuto e salvato');
+  } catch (err) {
+    res.status(500).send('❌ Errore nello scambio del code');
+  }
+});
+
 // ✅ Endpoint per sincronizzare attività Garmin
 app.get('/api/garmin/sync', async (req, res) => {
   let token = loadToken();
@@ -94,4 +117,6 @@ app.get('/', (req, res) => {
 app.listen(PORT, () => {
   console.log(`🚀 Server avviato su http://localhost:${PORT}`);
 });
+
+
 
